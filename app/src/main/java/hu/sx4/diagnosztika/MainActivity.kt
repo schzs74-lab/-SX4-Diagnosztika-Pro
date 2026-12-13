@@ -172,7 +172,8 @@ class MainActivity : Activity() {
         button("Mérés leállítása") { if(DriveService.state.active) stopDriving() else pauseMeasurement("kézi leállítás") }
         val dashboardPrefs = getSharedPreferences(InstrumentEditor.PREFS, Context.MODE_PRIVATE)
         instruments = InstrumentPanel(this, InstrumentEditor.load(dashboardPrefs))
-        instrumentEditor = InstrumentEditor(this, instruments, dashboardPrefs) { knownSupport() }
+        instrumentEditor = InstrumentEditor(this, instruments, dashboardPrefs, { knownSupport() },
+            { if (DriveService.state.active) DriveService.state.demo else demo.isChecked })
         dashboard.add(DashboardUi.GAUGES, instruments)
         title("Műszerfal vezérlése")
         gaugeInfo = TextView(this).apply {

@@ -53,7 +53,7 @@ class InstrumentEditorTest {
             val rpm = labels.indexOfFirst { it.startsWith("Fordulatszám") }
             val speed = labels.indexOfFirst { it.startsWith("Sebesség") }
             assertTrue(adapter.isEnabled(rpm))
-            assertFalse(adapter.isEnabled(speed)); assertTrue(labels[speed].contains("nem támogatja"))
+            assertFalse(adapter.isEnabled(speed)); assertTrue(labels[speed].contains("a DEMO nem szimulálja"))
             assertTrue(rpm < speed)
         } finally { controller.pause().stop().destroy() }
     }

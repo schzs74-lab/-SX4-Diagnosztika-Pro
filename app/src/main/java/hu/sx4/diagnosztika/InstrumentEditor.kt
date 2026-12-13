@@ -17,6 +17,8 @@ internal class InstrumentEditor(
     private val prefs: SharedPreferences,
     /** PIDs the selected ECU reports as supported; null while that is not known (no connection yet). */
     private val supported: () -> Set<Int>?,
+    /** True while the support set is the simulator's, not a real ECU's. */
+    private val simulated: () -> Boolean = { false },
 ) {
     init { panel.onEdit = { pid -> edit(pid) } }
 
@@ -33,6 +35,7 @@ internal class InstrumentEditor(
             return
         }
         val known = supported()
+        val missing = if (simulated()) " • a DEMO nem szimulálja" else " • az ECU nem támogatja"
         val choices = Gauges.catalog.filter { it.pid !in layout.pids }
             .sortedBy { if (known == null || it.pid in known) 0 else 1 }
         if (choices.isEmpty()) { message("Minden elérhető műszer a műszerfalon van."); return }
@@ -40,7 +43,7 @@ internal class InstrumentEditor(
             "${spec.label} (${spec.unit})" + when {
                 known == null -> ""
                 spec.pid in known -> ""
-                else -> " • az ECU nem támogatja"
+                else -> missing
             }
         }
         // Instruments the connected ECU does not support are listed but cannot be chosen.
