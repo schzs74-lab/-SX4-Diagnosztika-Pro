@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     }
     private lateinit var dashboard: DashboardUi
     private lateinit var instruments: InstrumentPanel
+    private lateinit var instrumentEditor: InstrumentEditor
     private lateinit var gaugeInfo: TextView
     private lateinit var status: TextView
     private lateinit var values: TextView
@@ -114,6 +115,7 @@ class MainActivity : Activity() {
             text = s
             setOnClickListener {
                 val allowed = s in setOf("Folyamatos mérés leállítása és mentése", "Mérés leállítása", "Műszerfal leállítása", "Kapcsolat bontása",
+                    "Műszer hozzáadása", "Alapelrendezés visszaállítása",
                     "Mentett mérés megosztása", "Mentett mérés mentése fájlba", "Mentett jelentés megtekintése",
                     "Mentett jelentés megosztása", "Mentett jelentés mentése fájlba", "Korábbi törlési kísérlet áttekintése")
                 if (DriveService.state.active && !allowed) status.text = "Előbb állítsd le és mentsd a folyamatos mérést"
@@ -168,7 +170,9 @@ class MainActivity : Activity() {
         oxygenMode = Switch(this).apply { text = "Gyors szondamérés • csak B1S1 és B1S2"; root.addView(this) }
         button("Élő adatok indítása") { startDriving(record = false) }
         button("Mérés leállítása") { if(DriveService.state.active) stopDriving() else pauseMeasurement("kézi leállítás") }
-        instruments = InstrumentPanel(this)
+        val dashboardPrefs = getSharedPreferences(InstrumentEditor.PREFS, Context.MODE_PRIVATE)
+        instruments = InstrumentPanel(this, InstrumentEditor.load(dashboardPrefs))
+        instrumentEditor = InstrumentEditor(this, instruments, dashboardPrefs) { knownSupport() }
         dashboard.add(DashboardUi.GAUGES, instruments)
         title("Műszerfal vezérlése")
         gaugeInfo = TextView(this).apply {
@@ -178,6 +182,12 @@ class MainActivity : Activity() {
         }
         button("Műszerfal indítása") { startDriving(record = false) }
         button("Műszerfal leállítása") { if(DriveService.state.active) stopDriving() else pauseMeasurement("kézi leállítás") }
+        button("Műszer hozzáadása") { instrumentEditor.add() }
+        button("Alapelrendezés visszaállítása") { instrumentEditor.reset() }
+        TextView(this).apply {
+            text = "Egy műszert hosszan nyomva módosíthatod a megjelenését, a helyét vagy eltávolíthatod. A beállítás megmarad."
+            root.addView(this)
+        }
         title("Lambdaszondák • utolsó 60 másodperc")
         oxygenChart = OxygenChartView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (280*resources.displayMetrics.density).toInt())
@@ -265,6 +275,15 @@ class MainActivity : Activity() {
         })
         dashboard.finish(savedInstanceState)
         refreshLights()
+    }
+
+    /** Support mask for the instrument list: from the running measurement or connection; null when unknown. */
+    private fun knownSupport(): Set<Int>? = when {
+        DriveService.state.active && DriveService.state.supported.isNotEmpty() -> DriveService.state.supported
+        measuring && activeSupported.isNotEmpty() -> activeSupported
+        demo.isChecked -> DemoSamples.supported
+        elm.isConnected() && elm.selectedSource != null -> elm.supported
+        else -> null
     }
 
     /** Main-menu indicators reflect the session state only; they never trigger a connection. */

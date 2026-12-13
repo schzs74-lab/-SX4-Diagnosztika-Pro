@@ -9,16 +9,26 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 
-/** Swipeable instrument pages: engine (page 1) and mixture control (page 2). Display only; it sends nothing to the car. */
-internal class InstrumentPanel(context: Context) : LinearLayout(context) {
+/**
+ * Swipeable instrument pages built from a [DashboardLayout]. Display only; it sends nothing to the car.
+ * A long press on an instrument reports it through [onEdit]; [apply] rebuilds the pages after a change.
+ */
+internal class InstrumentPanel(context: Context, layout: DashboardLayout = DashboardLayout.default) : LinearLayout(context) {
     private val d = resources.displayMetrics.density
-    private val pages: List<LinearLayout>
+    private val stage = FrameLayout(context)
+    private val dotRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
+    private val pages = mutableListOf<LinearLayout>()
     private val dots = mutableListOf<View>()
     val gauges = mutableListOf<GaugeView>()
+    var layout: DashboardLayout = layout
+        private set
     var page = 0
         private set
+    /** Called with the PID of a long-pressed instrument. */
+    var onEdit: ((Int) -> Unit)? = null
 
     private val swipe = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
@@ -30,29 +40,35 @@ internal class InstrumentPanel(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL; tag = DashboardUi.INSTRUMENTS
-        pages = listOf(
-            page(big = Gauges.rpm, dials = Gauges.engineDials, digital = Gauges.engineDigital),
-            page(big = null, dials = Gauges.mixtureDials, digital = Gauges.mixtureDigital))
-        val stage = FrameLayout(context)
-        pages.forEach { stage.addView(it, FrameLayout.LayoutParams(-1, -2)) }
         addView(stage, LayoutParams(-1, -2))
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
+        addView(dotRow, LayoutParams(-1, -2))
+        apply(layout)
+    }
+
+    // The detector also sees touches that start on an instrument (those are long-clickable and consume them).
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { swipe.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
+
+    // Consume touches between instruments so a fling starting there still arrives.
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean = true
+
+    /** Rebuilds every page from [next]; values reappear with the next refresh. */
+    fun apply(next: DashboardLayout) {
+        layout = next
+        stage.removeAllViews(); dotRow.removeAllViews(); pages.clear(); dots.clear(); gauges.clear()
+        next.pages.forEach { slots -> pages += page(slots).also { stage.addView(it, FrameLayout.LayoutParams(-1, -2)) } }
         pages.indices.forEach { index ->
             val dot = View(context)
             dots += dot
-            row.addView(FrameLayout(context).apply {
+            dotRow.addView(FrameLayout(context).apply {
                 tag = "gauge-page-$index"; isClickable = true; isFocusable = true
                 contentDescription = "Műszerfal ${index + 1}. oldal"
                 setOnClickListener { show(index) }
                 addView(dot, FrameLayout.LayoutParams(px(8), px(8), Gravity.CENTER))
             }, LayoutParams(px(48), px(48)))
         }
-        addView(row, LayoutParams(-1, -2))
-        show(0)
+        show(page)
     }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = swipe.onTouchEvent(event) || super.onTouchEvent(event)
 
     fun show(index: Int) {
         page = index.coerceIn(pages.indices)
@@ -72,19 +88,43 @@ internal class InstrumentPanel(context: Context) : LinearLayout(context) {
 
     fun clear() { for (gauge in gauges) gauge.show(GaugeReading.NoData) }
 
-    private fun page(big: GaugeSpec?, dials: List<GaugeSpec>, digital: List<GaugeSpec>) = LinearLayout(context).apply {
+    /** Consecutive slots of the same style share rows: big dials alone, dials in pairs, readouts in threes. */
+    private fun page(slots: List<GaugeSlot>) = LinearLayout(context).apply {
         orientation = VERTICAL
-        if (big != null) addView(gauge(big), LayoutParams(px(250), -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        dials.chunked(2).forEach { pair -> addView(row(pair.map { gauge(it) })) }
-        addView(row(digital.map { gauge(it, digital = true) }), LayoutParams(-1, -2).apply { topMargin = px(6) })
+        if (slots.isEmpty()) addView(TextView(context).apply {
+            text = "Üres oldal • a „Műszer hozzáadása” gombbal tehetsz ide műszert"
+            setTextColor(GaugeView.MUTED); textSize = 14f; gravity = Gravity.CENTER
+            setPadding(px(16), px(48), px(16), px(48))
+        })
+        var i = 0
+        while (i < slots.size) {
+            val style = slots[i].style
+            val run = slots.drop(i).takeWhile { it.style == style }
+            when (style) {
+                GaugeStyle.BIG -> run.forEach { addView(gauge(it), LayoutParams(px(250), -2).apply { gravity = Gravity.CENTER_HORIZONTAL }) }
+                GaugeStyle.DIAL -> run.chunked(2).forEach { addView(row(it, 2)) }
+                GaugeStyle.DIGITAL -> run.chunked(3).forEach { addView(row(it, 3), LayoutParams(-1, -2).apply { topMargin = px(6) }) }
+            }
+            i += run.size
+        }
     }
 
-    private fun row(views: List<View>) = LinearLayout(context).apply {
+    /** A row always has [columns] equal cells, so a lone instrument keeps the same size as its neighbours. */
+    private fun row(slots: List<GaugeSlot>, columns: Int) = LinearLayout(context).apply {
         orientation = HORIZONTAL
-        views.forEach { addView(it, LayoutParams(0, -2, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) }) }
+        for (c in 0 until columns) {
+            val view = slots.getOrNull(c)?.let { gauge(it) } ?: View(context)
+            addView(view, LayoutParams(0, -2, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
+        }
     }
 
-    private fun gauge(spec: GaugeSpec, digital: Boolean = false) = GaugeView(context, spec, digital).also { gauges += it }
+    private fun gauge(slot: GaugeSlot): GaugeView {
+        val spec = Gauges.spec(slot.pid)!!
+        return GaugeView(context, spec, digital = slot.style == GaugeStyle.DIGITAL).also { view ->
+            gauges += view
+            view.setOnLongClickListener { onEdit?.invoke(slot.pid); onEdit != null }
+        }
+    }
 
     private fun px(value: Int) = (value * d + .5f).toInt()
 }

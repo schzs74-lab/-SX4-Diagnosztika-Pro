@@ -35,7 +35,17 @@ object Gauges {
         GaugeSpec(0x42, "Modulfeszültség", "V", 10.0, 16.0, decimals = 1),
         GaugeSpec(0x0B, "Szívócsőnyomás", "kPa", 0.0, 110.0),
         GaugeSpec(0x2F, "Üzemanyagszint", "%", 0.0, 100.0))
+    /** Further decoded numeric PIDs the polling plan reads; available from "Műszer hozzáadása". */
+    val extra = listOf(
+        GaugeSpec(0x43, "Abszolút terhelés", "%", 0.0, 100.0),
+        GaugeSpec(0x45, "Relatív fojtószelep", "%", 0.0, 100.0),
+        GaugeSpec(0x33, "Légköri nyomás", "kPa", 70.0, 110.0, majorTicks = 4),
+        GaugeSpec(0x46, "Külső hőmérséklet", "°C", -20.0, 50.0, majorTicks = 7),
+        GaugeSpec(0x3C, "Katalizátor-hőmérséklet", "°C", 0.0, 900.0, redFrom = 800.0, majorTicks = 9))
     val all = listOf(rpm) + engineDials + engineDigital + mixtureDials + mixtureDigital
+    /** Every instrument the user may place, in menu order. */
+    val catalog = all + extra
+    fun spec(pid: Int): GaugeSpec? = catalog.firstOrNull { it.pid == pid }
 
     /** Hungarian number format with decimal comma; centred scales show an explicit sign. */
     fun format(spec: GaugeSpec, value: Double): String {
