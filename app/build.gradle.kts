@@ -34,7 +34,11 @@ android {
     buildFeatures { buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("sx4.previewDir", layout.buildDirectory.dir("reports/screenshots").get().asFile.absolutePath) }
+        unitTests.all {
+            it.systemProperty("sx4.previewDir", layout.buildDirectory.dir("reports/screenshots").get().asFile.absolutePath)
+            // Robolectric downloads its Android framework jars at test time; use the same mirror as Gradle.
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+        }
     }
     signingConfigs {
         if (keystorePath != null) create("stable") {
