@@ -292,7 +292,7 @@ class MainActivity : Activity() {
         val realDrive = drive.active && !drive.demo
         val adapter = !demo.isChecked && elm.isConnected()
         dashboard.showLights(wifi = realDrive || networkCallback != null, adapter = realDrive || adapter,
-            ecu = realDrive || (adapter && elm.selectedSource != null), recording = drive.active || recording != null)
+            ecu = realDrive || (adapter && elm.selectedSource != null), recording = (drive.active && drive.recording) || recording != null)
     }
 
     private fun resetSession(message: String) {
